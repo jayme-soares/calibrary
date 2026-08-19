@@ -1,0 +1,35 @@
+/*
+ * Reader-specific styles: the actual reading surface (EPUB rendition container,
+ * PDF canvas wrapper). Kept separate from globals.css so it's easy to find/tune
+ * independently of app chrome.
+ */
+
+.reader-surface {
+  background-color: var(--reader-bg);
+  color: var(--reader-text);
+  font-family: Georgia, Garamond, serif;
+  line-height: 1.95;
+}
+
+.reader-content-container {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+/* PDF night-mode approximation: fixed raster content can't be re-themed like
+ * reflowable EPUB text, so we invert the canvas. Flagged in the plan as an
+ * approximation, not true re-theming. */
+[data-theme='night'] .pdf-canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.reader-chrome {
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+
+.reader-chrome[data-hidden='true'] {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}

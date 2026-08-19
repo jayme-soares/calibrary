@@ -1,0 +1,97 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      // 'autoUpdate' is simplest for a reading app: a new deploy replaces
+      // the cached shell on next load without prompting the user mid-book.
+      registerType: 'autoUpdate',
+      // Registered ourselves in main.tsx (wrapped in try/catch, same as the
+      // MSW registration a few lines above it) rather than via the plugin's
+      // auto-injected script, which does not guard against registration
+      // failure — Service Workers are unsupported or blocked in some real
+      // hosting contexts (older browsers, restrictive webviews, sandboxed
+      // iframes), and an unhandled rejection there must not be able to take
+      // the app down.
+      injectRegister: false,
+      // Only ever active in a production build/preview. Dev must stay clear
+      // of both MSW's mockServiceWorker.js and this plugin's SW at once —
+      // see the plan's risk note on the two service workers coexisting.
+      devOptions: { enabled: false },
+      manifest: {
+        name: 'Calibre Reader',
+        short_name: 'Calibre Reader',
+        description: 'A mobile-first e-book reader for a self-hosted Calibre Web library.',
+        theme_color: '#e8e6e1',
+        background_color: '#e8e6e1',
+        display: 'standalone',
+        start_url: '/',
+        icons: [
+          { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        ],
+      },
+      workbox: {
+        // Precache the app shell (JS/CSS/HTML) so the UI itself loads
+        // offline. Downloaded book files are intentionally NOT handled by
+        // Workbox — they're large blobs with their own eviction/quota logic
+        // already implemented in bookCacheService's IndexedDB store, which
+        // is a better fit than the Cache API for that use case.
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        runtimeCaching: [
+          {
+            // Library listing calls: prefer fresh data when online, but
+            // fall back to the last successful response when offline rather
+            // than failing outright.
+            urlPattern: /\/api\/books(\?.*)?$/,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'calibre-api-books',
+              networkTimeoutSeconds: 5,
+              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
+        ],
+      },
+    }),
+  ],
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    strictPort: true,
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // main.tsx only ever reaches the mocks/* dynamic import when
+        // VITE_USE_MOCK_API is 'true', so by default this code is dead in a
+        // real-server production build — but Rollup's chunking decides
+        // whether a dynamically-imported module graph gets its own async
+        // chunk purely from static import() analysis, before minification
+        // can prove a call site unreachable; left to its own heuristics it
+        // merged mocks (and its heavy deps, jszip/pdf-lib/msw, used only to
+        // synthesize fixture EPUB/PDF files) straight into the main chunk,
+        // nearly doubling initial bundle size. Forcing them into their own
+        // chunk here guarantees that chunk is only ever fetched if the
+        // dynamic import actually executes (mock mode on) — never in a
+        // VITE_USE_MOCK_API=false build.
+        manualChunks(id) {
+          if (
+            id.includes('/src/mocks/') ||
+            /node_modules[\\/](jszip|pdf-lib|msw)[\\/]/.test(id)
+          ) {
+            return 'mocks';
+          }
+        },
+      },
+    },
+  },
+})
