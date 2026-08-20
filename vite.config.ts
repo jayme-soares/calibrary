@@ -23,8 +23,8 @@ export default defineConfig({
       // see the plan's risk note on the two service workers coexisting.
       devOptions: { enabled: false },
       manifest: {
-        name: 'Calibre Reader',
-        short_name: 'Calibre Reader',
+        name: 'Calibrary',
+        short_name: 'Calibrary',
         description: 'A mobile-first e-book reader for a self-hosted Calibre Web library.',
         theme_color: '#e8e6e1',
         background_color: '#e8e6e1',
@@ -43,15 +43,21 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         runtimeCaching: [
           {
-            // Library listing calls: prefer fresh data when online, but
-            // fall back to the last successful response when offline rather
-            // than failing outright.
-            urlPattern: /\/api\/books(\?.*)?$/,
+            // Library listing calls go through our own /proxy relay (see
+            // server/index.mjs) — prefer fresh data when online, but fall
+            // back to the last successful response when offline rather
+            // than failing outright. Downloads/covers also hit /proxy but
+            // are intentionally excluded (matched narrower below isn't
+            // needed — Workbox's NetworkFirst here is fine for the smaller
+            // OPDS feed responses; large blobs still round-trip the network
+            // every time, which is correct since bookCacheService already
+            // owns offline book storage).
+            urlPattern: ({ url }) => url.pathname === '/proxy',
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'calibre-api-books',
+              cacheName: 'calibre-proxy',
               networkTimeoutSeconds: 5,
-              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 },
+              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 },
             },
           },
         ],
@@ -62,6 +68,19 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    proxy: {
+      // Only /proxy is forwarded — to our own Express server (server/index.mjs,
+      // started alongside Vite via `npm run dev`'s dev:proxy script), which
+      // is the SAME code path production uses (see server/index.mjs's
+      // comment for why this replaced an earlier per-target dev-only
+      // proxy). It relays to whatever Calibre Web URL the browser asks for
+      // via /proxy?url=..., not a fixed target — works for any user's own
+      // server, not just one hardcoded at build time.
+      '/proxy': {
+        target: 'http://127.0.0.1:3000',
+        changeOrigin: true,
+      },
+    },
   },
   preview: {
     host: '127.0.0.1',

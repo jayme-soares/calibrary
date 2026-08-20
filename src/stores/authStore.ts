@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { httpCalibreClient, type ConnectionConfig } from '../services/calibre';
+import { calibreClient, type ConnectionConfig } from '../services/calibre';
 import { obfuscate, deobfuscate } from '../services/storage/secureConfigStorage';
 
 interface AuthState {
@@ -33,7 +33,7 @@ export const useAuthStore = create<AuthState>()(
           isConfigured: true,
           connectionVerified: true,
         });
-        httpCalibreClient.configure(config);
+        calibreClient.configure(config);
       },
 
       clearConnection: () => {
@@ -59,7 +59,7 @@ export const useAuthStore = create<AuthState>()(
       onRehydrateStorage: () => (state) => {
         if (state?.isConfigured) {
           const config = state.getPlainConfig();
-          if (config) httpCalibreClient.configure(config);
+          if (config) calibreClient.configure(config);
         }
       },
     }

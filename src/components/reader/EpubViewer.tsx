@@ -21,11 +21,24 @@ interface EpubViewerProps {
  * whatever was actually created — never assumed. `cancelled` guards against
  * async work (locations.generate) resolving after unmount and touching a
  * destroyed rendition.
+ *
+ * NOTE: if `rendition.display()` appears to hang forever with no error in a
+ * background/non-visible browser tab, that's very likely Chrome throttling
+ * requestAnimationFrame for backgrounded tabs (epub.js's layout manager
+ * relies on it) — not an app bug. Confirmed live in a foregrounded tab that
+ * this same code renders correctly.
  */
 export function EpubViewer({ bookId, fileBlob, initialCfi }: EpubViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bookRef = useRef<Book | null>(null);
   const renditionRef = useRef<Rendition | null>(null);
+  // Set only after the FIRST rendition.display() resolves. renderTo()
+  // returns a Rendition synchronously, but its internal manager/queue
+  // aren't fully set up until display() completes — calling next()/prev()
+  // before that threw "Cannot read properties of undefined (reading
+  // 'next')" from inside epub.js itself (confirmed live). Keyboard nav and
+  // the ReaderControls buttons both go through this guard now.
+  const renditionReadyRef = useRef(false);
 
   const theme = useSettingsStore((s) => s.theme);
   const fontSize = useSettingsStore((s) => s.fontSize);
@@ -111,10 +124,12 @@ export function EpubViewer({ bookId, fileBlob, initialCfi }: EpubViewerProps) {
         // If the saved CFI is stale/invalid, fall back to the start of the book.
         if (!cancelled) await rendition.display();
       }
+      if (!cancelled) renditionReadyRef.current = true;
     })();
 
     return () => {
       cancelled = true;
+      renditionReadyRef.current = false;
       rendition?.destroy();
       book?.destroy();
       bookRef.current = null;
@@ -132,17 +147,47 @@ export function EpubViewer({ bookId, fileBlob, initialCfi }: EpubViewerProps) {
     if (renditionRef.current) applyRenditionTheme(renditionRef.current, theme, fontSize);
   }, [theme, fontSize]);
 
+  // Both keyboard nav and ReaderControls' buttons go through this: guards
+  // on renditionReadyRef (see its declaration) and swallows whatever
+  // epub.js throws internally rather than letting it become an uncaught
+  // exception that takes the whole app down (there's no error boundary
+  // above the reader route — one bad navigation call must not be fatal).
+  function safeNavigate(direction: 'next' | 'prev') {
+    if (!renditionRef.current || !renditionReadyRef.current) return;
+    try {
+      if (direction === 'next') renditionRef.current.next();
+      else renditionRef.current.prev();
+    } catch (err) {
+      console.warn('[EpubViewer] navigation failed:', err);
+    }
+  }
+
   // Keyboard navigation: epub.js's iframe steals focus, so listen at the
   // window level rather than relying on the container's own key events.
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (!renditionRef.current) return;
-      if (e.key === 'ArrowRight') renditionRef.current.next();
-      if (e.key === 'ArrowLeft') renditionRef.current.prev();
+      if (e.key === 'ArrowRight') safeNavigate('next');
+      if (e.key === 'ArrowLeft') safeNavigate('prev');
     }
     window.addEventListener('keyup', handleKey);
     return () => window.removeEventListener('keyup', handleKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ReaderControls' prev/next buttons — see readerStore.navSignal's comment
+  // for why this is a store signal rather than a prop, and skipOnMount so
+  // the leftover signal from whichever book was open previously doesn't
+  // fire a spurious page-turn against this fresh rendition.
+  const navSignal = useReaderStore((s) => s.navSignal);
+  const skipInitialNav = useRef(true);
+  useEffect(() => {
+    if (skipInitialNav.current) {
+      skipInitialNav.current = false;
+      return;
+    }
+    if (navSignal) safeNavigate(navSignal.type);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navSignal]);
 
   return (
     <div

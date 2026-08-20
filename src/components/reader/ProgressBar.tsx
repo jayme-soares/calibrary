@@ -22,6 +22,7 @@ function estimateMinutesRemaining(): number | null {
 export function ProgressBar() {
   const percentage = useReaderStore((s) => s.percentage);
   const chromeVisible = useReaderStore((s) => s.chromeVisible);
+  const requestNav = useReaderStore((s) => s.requestNav);
   const minutesRemaining = estimateMinutesRemaining();
 
   return (
@@ -35,9 +36,27 @@ export function ProgressBar() {
           style={{ width: `${percentage}%` }}
         />
       </div>
-      <div className="flex justify-between text-xs text-[var(--reader-muted)]">
-        <span>{percentage}%</span>
-        {minutesRemaining !== null && <span>~{minutesRemaining} min left</span>}
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => requestNav('prev')}
+          aria-label="Previous page"
+          className="touch-target flex items-center justify-center rounded-md text-lg hover:bg-[var(--reader-border)]/40"
+        >
+          ←
+        </button>
+        <div className="flex gap-3 text-xs text-[var(--reader-muted)]">
+          <span>{percentage}%</span>
+          {minutesRemaining !== null && <span>~{minutesRemaining} min left</span>}
+        </div>
+        <button
+          type="button"
+          onClick={() => requestNav('next')}
+          aria-label="Next page"
+          className="touch-target flex items-center justify-center rounded-md text-lg hover:bg-[var(--reader-border)]/40"
+        >
+          →
+        </button>
       </div>
     </div>
   );

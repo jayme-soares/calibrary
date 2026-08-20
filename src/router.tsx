@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { RequireConnection } from './components/layout/RequireConnection';
+import { ReaderErrorBoundary } from './components/reader/ReaderErrorBoundary';
 import { SetupPage } from './pages/SetupPage';
 import { LibraryPage } from './pages/LibraryPage';
 
@@ -46,9 +47,11 @@ export const router = createBrowserRouter([
     path: '/reader/:bookId/:format',
     element: (
       <RequireConnection>
-        <Suspense fallback={<ReaderFallback />}>
-          <ReaderPage />
-        </Suspense>
+        <ReaderErrorBoundary>
+          <Suspense fallback={<ReaderFallback />}>
+            <ReaderPage />
+          </Suspense>
+        </ReaderErrorBoundary>
       </RequireConnection>
     ),
   },

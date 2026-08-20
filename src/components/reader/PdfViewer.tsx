@@ -130,6 +130,20 @@ export function PdfViewer({ bookId, fileBlob, initialPage }: PdfViewerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageCount]);
 
+  // ReaderControls' prev/next buttons — see readerStore.navSignal's comment.
+  const navSignal = useReaderStore((s) => s.navSignal);
+  const skipInitialNav = useRef(true);
+  useEffect(() => {
+    if (skipInitialNav.current) {
+      skipInitialNav.current = false;
+      return;
+    }
+    if (!navSignal) return;
+    if (navSignal.type === 'next') goNext();
+    else goPrev();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navSignal]);
+
   return (
     <div
       {...swipeHandlers}

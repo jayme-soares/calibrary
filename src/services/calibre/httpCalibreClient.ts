@@ -9,6 +9,8 @@ import type {
   PaginatedBooks,
 } from './types';
 
+const PAGE_SIZE = 20;
+
 /**
  * Set by main.tsx only when VITE_USE_MOCK_API is on AND MSW's Service
  * Worker failed to register (see mocks/axiosFallbackAdapter.ts for why this
@@ -21,20 +23,12 @@ export function setMockAdapterFallback(adapter: AxiosAdapter | null): void {
 }
 
 /**
- * The ONLY ICalibreClient implementation. Whether traffic is "mocked" or
- * "real" is decided entirely outside this file:
- *   - dev, VITE_USE_MOCK_API=true -> MSW intercepts these exact requests
- *     and returns fixture data (see src/mocks/handlers.ts).
- *   - pointed at a real Calibre Web instance -> configure() is called with
- *     the real serverUrl/credentials and MSW is not registered, so requests
- *     go over the network unmodified.
- *
- * Call sites (hooks/pages) never know or care which mode is active.
- *
- * NOTE: the exact cover-image path (`/api/books/{id}/cover`) is not spelled
- * out in the API spec we were given beyond "metadata includes cover" — this
- * is a reasonable placeholder convention to confirm against the real Calibre
- * Web instance when it's available (see plan's CORS/real-server risk note).
+ * JSON REST client for the `/api/books` shape MSW's fixtures speak. Used in
+ * mock mode (VITE_USE_MOCK_API=true) and for any real server that genuinely
+ * exposes this REST surface — but real, stock Calibre Web does NOT (see
+ * opdsCalibreClient.ts, which real servers use instead). Kept as its own
+ * implementation rather than deleted because it's still the correct client
+ * for the mock pipeline and for a hypothetical custom REST-fronted server.
  */
 class HttpCalibreClient implements ICalibreClient {
   private instance: AxiosInstance;
@@ -87,12 +81,12 @@ class HttpCalibreClient implements ICalibreClient {
   }
 
   async getBooks(params: GetBooksParams): Promise<PaginatedBooks> {
+    const offset = Number(params.pageParam ?? 0);
     const res = await this.instance.get<PaginatedBooks>('/api/books', {
       params: {
-        limit: params.limit,
-        offset: params.offset,
+        limit: PAGE_SIZE,
+        offset,
         search: params.search || undefined,
-        sort: params.sort || undefined,
       },
     });
     return res.data;
@@ -122,17 +116,9 @@ class HttpCalibreClient implements ICalibreClient {
     return res.data;
   }
 
-  /**
-   * NOTE: this returns a plain URL for use in an <img src>, which means it
-   * cannot carry the basic-auth header set on `this.instance`. Against a
-   * real server that requires auth on cover requests, this will need to
-   * switch to fetching the image via `this.instance` and rendering it as an
-   * object URL instead (same pattern as downloadBook). Left as a plain URL
-   * for now since MSW's mock cover fixtures don't require auth.
-   */
-  getCoverUrl(bookId: string): string {
-    const base = this.instance.defaults.baseURL ?? '';
-    return `${base}/api/books/${bookId}/cover`;
+  async fetchAsset(path: string): Promise<Blob> {
+    const res = await this.instance.get<Blob>(path, { responseType: 'blob' });
+    return res.data;
   }
 }
 

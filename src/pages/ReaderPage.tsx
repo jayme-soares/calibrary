@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import type { BookFormat } from '../services/calibre/types';
+import { useLocation, useParams } from 'react-router-dom';
+import type { Book, BookFormat } from '../services/calibre/types';
 import { useBookDetail } from '../hooks/useCalibreAPI';
 import { useReaderStore } from '../stores/readerStore';
 import {
@@ -22,7 +22,15 @@ type LoadState =
 
 export function ReaderPage() {
   const { bookId, format } = useParams<{ bookId: string; format: BookFormat }>();
-  const { data: detail } = useBookDetail(bookId);
+  const location = useLocation();
+  // Primary source of title/author/cover: passed via router state by
+  // BookCard when opened from the library grid. Real Calibre Web has no
+  // confirmed single-book lookup endpoint, so useBookDetail below is only a
+  // best-effort fallback for a bare deep link (e.g. from history) where
+  // this state isn't available — see opdsCalibreClient.getBookDetail.
+  const bookFromNav = (location.state as { book?: Book } | null)?.book;
+  const { data: fetchedDetail } = useBookDetail(bookFromNav ? undefined : bookId);
+  const detail = bookFromNav ?? fetchedDetail;
   const openBook = useReaderStore((s) => s.openBook);
 
   const [state, setState] = useState<LoadState>({ status: 'loading' });
@@ -42,9 +50,14 @@ export function ReaderPage() {
         if (cached) {
           blob = cached.blob;
         } else {
-          blob = await downloadAndCacheBook(bookId, format, (percent) => {
-            if (!cancelled) setState({ status: 'downloading', percent });
-          });
+          blob = await downloadAndCacheBook(
+            bookId,
+            format,
+            (percent) => {
+              if (!cancelled) setState({ status: 'downloading', percent });
+            },
+            bookFromNav?.downloadUrls?.[format]
+          );
         }
         if (cancelled) return;
         setState({ status: 'ready', blob, initialPosition: progress?.position ?? null });
@@ -61,7 +74,8 @@ export function ReaderPage() {
     return () => {
       cancelled = true;
     };
-  }, [bookId, format, openBook]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookId, format, openBook, bookFromNav]);
 
   // Record this open in the last-5 history once we have both metadata and content.
   useEffect(() => {

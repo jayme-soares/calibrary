@@ -1,20 +1,29 @@
 import type { ICalibreClient } from './ICalibreClient';
 import { httpCalibreClient } from './httpCalibreClient';
+import { opdsCalibreClient } from './opdsCalibreClient';
+import type { ConnectionConfig } from './types';
+
+interface ConfigurableClient extends ICalibreClient {
+  configure(config: ConnectionConfig): void;
+  getConfig(): ConnectionConfig | null;
+}
+
+const useMock = import.meta.env.VITE_USE_MOCK_API === 'true';
 
 /**
- * Single entry point call sites import. There is exactly one implementation;
- * "mock vs real" is a runtime/network concern (MSW interception + configured
- * base URL), never a branch here.
+ * Selected once, here, based on VITE_USE_MOCK_API — the only place "mock vs
+ * real" branches in app code:
+ *   - mock mode -> httpCalibreClient, the REST /api/books shape MSW's
+ *     fixtures speak.
+ *   - a real connection -> opdsCalibreClient, real Calibre Web's actual
+ *     OPDS-based integration surface (see that file for what's confirmed
+ *     vs assumed about the exact route shapes).
+ * Every other call site imports `calibreClient` and neither knows nor cares
+ * which is active.
  */
-export const calibreClient: ICalibreClient = httpCalibreClient;
+export const calibreClient: ConfigurableClient = useMock ? httpCalibreClient : opdsCalibreClient;
 
-/**
- * Exported separately (not part of ICalibreClient) purely for connection
- * wiring — authStore calls `.configure()` when the user saves a working
- * connection. This is config plumbing, not a data-access call site, so it's
- * fine for it to reach past the interface.
- */
-export { httpCalibreClient };
+export { httpCalibreClient, opdsCalibreClient };
 
 export type {
   Book,

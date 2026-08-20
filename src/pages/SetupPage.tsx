@@ -52,6 +52,10 @@ export function SetupPage() {
             placeholder="https://your-server.example.com"
             className="touch-target rounded-md border border-[var(--reader-border)] bg-transparent px-3 py-2"
           />
+          <span className="text-xs text-[var(--reader-muted)]">
+            Just the base address — no need to include <code>/opds</code>, the app adds
+            that itself.
+          </span>
         </label>
 
         <label className="flex flex-col gap-1 text-sm font-medium">

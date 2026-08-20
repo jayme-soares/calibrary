@@ -36,7 +36,8 @@ export async function isBookCached(bookId: string, format: BookFormat): Promise<
 export async function downloadAndCacheBook(
   bookId: string,
   format: BookFormat,
-  onProgress?: DownloadProgressCallback
+  onProgress?: DownloadProgressCallback,
+  knownDownloadUrl?: string
 ): Promise<Blob> {
   const quota = await checkQuota();
   if (!quota.ok) {
@@ -46,7 +47,7 @@ export async function downloadAndCacheBook(
     console.warn('[bookCacheService] low storage quota remaining:', quota.remainingBytes);
   }
 
-  const blob = await calibreClient.downloadBook(bookId, format, onProgress);
+  const blob = await calibreClient.downloadBook(bookId, format, onProgress, knownDownloadUrl);
   const db = await getDb();
   await db.put('bookFiles', {
     id: progressKey(bookId, format),

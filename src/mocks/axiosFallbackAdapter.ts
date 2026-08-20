@@ -62,7 +62,11 @@ export const mockAxiosAdapter: AxiosAdapter = async (config) => {
       );
     }
     const page = items.slice(offset, offset + limit);
-    const body: PaginatedBooks = { items: page, total: items.length, limit, offset };
+    const nextOffset = offset + page.length;
+    const body: PaginatedBooks = {
+      items: page,
+      nextPageParam: nextOffset < items.length ? nextOffset : null,
+    };
     return ok(config, body);
   }
 
