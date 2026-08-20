@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { Capacitor } from '@capacitor/core';
 import type { ICalibreClient } from './ICalibreClient';
 import type {
   BookDetail,
@@ -31,12 +32,17 @@ import { findAcquisitionCatalogLink, parseOpdsFeed } from './opdsParser';
  * localized to this file — compare against the Network tab when testing
  * live.
  *
- * Every request routes through this app's own same-origin `/proxy` relay
- * (server/index.mjs) rather than calling the configured server directly —
- * real Calibre Web isn't CORS-friendly to arbitrary browser origins, and
- * since this app is meant to be self-hosted by anyone pointing at their own
- * server (chosen at runtime, not baked in at build time), the fix has to be
- * a generic relay, not a fixed per-deployment proxy target.
+ * On the web, every request routes through this app's own same-origin
+ * `/proxy` relay (server/index.mjs) rather than calling the configured
+ * server directly — real Calibre Web isn't CORS-friendly to arbitrary
+ * browser origins, and since this app is meant to be self-hosted by anyone
+ * pointing at their own server (chosen at runtime, not baked in at build
+ * time), the fix has to be a generic relay, not a fixed per-deployment
+ * proxy target. On native Android, CapacitorHttp (see capacitor.config.ts)
+ * routes requests through native networking instead of the WebView, which
+ * bypasses CORS entirely — so proxied() calls the real server directly
+ * there instead (there's no bundled server/index.mjs on-device to relay
+ * through anyway). See proxied() below.
  */
 class OpdsCalibreClient implements ICalibreClient {
   private currentConfig: ConnectionConfig | null = null;
@@ -49,8 +55,14 @@ class OpdsCalibreClient implements ICalibreClient {
     return this.currentConfig;
   }
 
-  /** Wraps an absolute real-server URL for the same-origin /proxy relay. */
+  /**
+   * Wraps an absolute real-server URL for the same-origin /proxy relay —
+   * except on native Android, where CapacitorHttp already bypasses CORS at
+   * the native layer and there's no on-device /proxy to relay through, so
+   * the real URL is used as-is.
+   */
   private proxied(realUrl: string): string {
+    if (Capacitor.isNativePlatform()) return realUrl;
     return `/proxy?url=${encodeURIComponent(realUrl)}`;
   }
 

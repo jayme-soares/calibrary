@@ -13,6 +13,11 @@ dist-ssr
 dev-dist
 *.local
 
+# Android release signing key — never commit this, whichever level it ends
+# up living at (android/.gitignore also excludes it inside that folder).
+*.keystore
+*.jks
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
