@@ -13,7 +13,7 @@ export function Header() {
 
   return (
     <header className="flex items-center justify-between border-b border-[var(--reader-border)] p-3 md:hidden">
-      <span className="text-lg font-semibold">📚 Calibre Reader</span>
+      <span className="text-lg font-semibold">📚 Calibrary</span>
       <button
         type="button"
         aria-label="Toggle menu"

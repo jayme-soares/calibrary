@@ -13,7 +13,7 @@ export function Sidebar() {
       aria-label="Main navigation"
       className="hidden md:flex md:w-56 md:flex-col md:gap-1 md:border-r md:border-[var(--reader-border)] md:p-4"
     >
-      <div className="mb-4 px-3 text-lg font-semibold">📚 Calibre Reader</div>
+      <div className="mb-4 px-3 text-lg font-semibold">📚 Calibrary</div>
       <NavLink to="/library" className={linkClass}>
         Library
       </NavLink>

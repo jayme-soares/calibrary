@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <rect width="48" height="48" rx="8" fill="#e8e6e1"/>
-  <path d="M10 12c0-1.1.9-2 2-2h9c1.66 0 3 1.34 3 3v23c0-1.1-.9-2-2-2h-10c-1.1 0-2-.9-2-2V12z" fill="#7e14ff"/>
-  <path d="M38 12c0-1.1-.9-2-2-2h-9c-1.66 0-3 1.34-3 3v23c0-1.1.9-2 2-2h10c1.1 0 2-.9 2-2V12z" fill="#47bfff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#241b3a"/>
+  <!-- Open book, same two-tone language used throughout the app's reader chrome -->
+  <path d="M106 132c0-11.7 9.6-21.3 21.3-21.3h95.9c17.6 0 31.9 14.3 31.9 31.9v244.9c0-11.7-9.6-21.3-21.3-21.3H127.3c-11.7 0-21.3-9.6-21.3-21.3V132z" fill="#8b3bff"/>
+  <path d="M406 132c0-11.7-9.6-21.3-21.3-21.3h-95.9c-17.6 0-31.9 14.3-31.9 31.9v244.9c0-11.7 9.6-21.3 21.3-21.3h106.5c11.7 0 21.3-9.6 21.3-21.3V132z" fill="#47bfff"/>
+  <!-- Bookshelf line beneath, nodding to "library" -->
+  <rect x="86" y="410" width="340" height="18" rx="9" fill="#8b3bff" opacity="0.55"/>
 </svg>
