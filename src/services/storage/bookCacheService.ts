@@ -29,6 +29,16 @@ export async function isBookCached(bookId: string, format: BookFormat): Promise<
 }
 
 /**
+ * All `${bookId}:${format}` keys currently cached offline, in one IndexedDB
+ * round trip — used by the library grid to know which cards should show a
+ * "downloaded" state without a per-card lookup (see LibraryPage/BookCard).
+ */
+export async function listCachedKeys(): Promise<string[]> {
+  const db = await getDb();
+  return db.getAllKeys('bookFiles');
+}
+
+/**
  * Downloads a book via calibreClient and caches it as a native Blob in
  * IndexedDB (not base64 — avoids ~33% size overhead, matters for 10MB+
  * EPUBs). Returns the cached record's blob for immediate use by the reader.

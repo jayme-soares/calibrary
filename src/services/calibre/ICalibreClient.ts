@@ -6,6 +6,20 @@ import type {
   GetBooksParams,
   PaginatedBooks,
 } from './types';
+import type { OpdsNavigationLink } from './opdsParser';
+
+/**
+ * One level of the "Explore" browse tree (Authors/Series/Categories/...).
+ * `navigation` lists sub-folders to drill into further; `books` is non-null
+ * only once drilling reaches an actual acquisition feed. Both can in theory
+ * be non-empty for the same feed (a catalog mixing folders and books), so
+ * callers should render whichever is present rather than assuming exactly
+ * one is populated.
+ */
+export interface CatalogPage {
+  navigation: OpdsNavigationLink[];
+  books: PaginatedBooks | null;
+}
 
 /**
  * The swappable contract. Every call site (hooks, pages) depends on this
@@ -16,6 +30,15 @@ import type {
 export interface ICalibreClient {
   testConnection(config: ConnectionConfig): Promise<boolean>;
   getBooks(params: GetBooksParams): Promise<PaginatedBooks>;
+  /**
+   * Powers the "Explore" screen: browse the server's real catalog structure
+   * (Authors/Series/Categories/... — whatever the server actually exposes)
+   * one level at a time. `href` is omitted for the top level, or an opaque
+   * href from a previous CatalogPage.navigation entry to drill further in.
+   * Unlike getBooks, this never auto-skips a navigation-only level — the
+   * whole point is letting the user walk the real folder structure.
+   */
+  getCatalog(href?: string): Promise<CatalogPage>;
   /**
    * Best-effort single-book lookup, used only as a fallback when a reader
    * URL is opened directly (deep link, history) without the Book object

@@ -1,5 +1,5 @@
 import axios, { type AxiosAdapter, type AxiosInstance } from 'axios';
-import type { ICalibreClient } from './ICalibreClient';
+import type { CatalogPage, ICalibreClient } from './ICalibreClient';
 import type {
   BookDetail,
   BookFormat,
@@ -89,6 +89,12 @@ class HttpCalibreClient implements ICalibreClient {
         search: params.search || undefined,
       },
     });
+    return res.data;
+  }
+
+  /** Mock-mode Explore support — see mocks/fixtures/books.ts::buildCatalogPage. */
+  async getCatalog(href?: string): Promise<CatalogPage> {
+    const res = await this.instance.get<CatalogPage>('/api/catalog', { params: { href } });
     return res.data;
   }
 

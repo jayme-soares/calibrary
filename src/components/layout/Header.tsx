@@ -32,6 +32,9 @@ export function Header() {
           <NavLink to="/library" className={mobileLinkClass} onClick={() => setMenuOpen(false)}>
             Library
           </NavLink>
+          <NavLink to="/explore" className={mobileLinkClass} onClick={() => setMenuOpen(false)}>
+            Explore
+          </NavLink>
           <NavLink to="/setup" className={mobileLinkClass} onClick={() => setMenuOpen(false)}>
             Settings
           </NavLink>
