@@ -5,7 +5,8 @@
       "name": "calibrary-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 5173
+      "port": 5190,
+      "autoPort": true
     }
   ]
 }

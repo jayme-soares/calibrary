@@ -9,7 +9,8 @@ import type {
   GetBooksParams,
   PaginatedBooks,
 } from './types';
-import { findAcquisitionCatalogLink, parseOpdsFeed } from './opdsParser';
+import { pickPreferredNavigationLink, parseOpdsFeed } from './opdsParser';
+import type { CatalogPage } from './ICalibreClient';
 
 /**
  * Speaks real Calibre Web's actual integration surface: the OPDS Atom
@@ -131,7 +132,7 @@ class OpdsCalibreClient implements ICalibreClient {
     // Calibre Web configs put book entries directly in the root feed; most
     // put only navigation links there (Newest/Hot/Discover/...) — if the
     // root parses to zero items, find and follow the best acquisition
-    // sub-catalog link instead (see findAcquisitionCatalogLink).
+    // sub-catalog link instead (see pickPreferredNavigationLink).
     const rootUrl = `${base}/opds/`;
     const rootXml = await this.fetchFeed(rootUrl, config);
     const rootParsed = parseOpdsFeed(rootXml, rootUrl);
@@ -139,7 +140,7 @@ class OpdsCalibreClient implements ICalibreClient {
       return { items: rootParsed.items, nextPageParam: rootParsed.nextHref };
     }
 
-    const acquisitionUrl = findAcquisitionCatalogLink(rootXml, rootUrl);
+    const acquisitionUrl = pickPreferredNavigationLink(rootParsed.navigation);
     if (!acquisitionUrl) {
       throw new Error(
         'Could not find a book catalog in your Calibre Web OPDS root feed — see opdsParser.ts / opdsCalibreClient.ts.'
@@ -148,6 +149,26 @@ class OpdsCalibreClient implements ICalibreClient {
     const xml = await this.fetchFeed(acquisitionUrl, config);
     const { items, nextHref } = parseOpdsFeed(xml, acquisitionUrl);
     return { items, nextPageParam: nextHref };
+  }
+
+  /**
+   * Powers the "Explore" screen (browse by Author/Series/Category/...):
+   * fetches a feed (root `/opds/` when `href` is omitted, otherwise any
+   * absolute catalog URL previously surfaced via a CatalogPage's
+   * `navigation` list) and returns it split into navigation folders vs.
+   * actual books — unlike getBooks, this does NOT auto-descend past a
+   * navigation-only feed, since the whole point here is to let the user
+   * walk the real catalog structure themselves.
+   */
+  async getCatalog(href?: string): Promise<CatalogPage> {
+    if (!this.currentConfig) throw new Error('opdsCalibreClient: not configured');
+    const feedUrl = href ?? `${this.baseUrl(this.currentConfig)}/opds/`;
+    const xml = await this.fetchFeed(feedUrl, this.currentConfig);
+    const { items, nextHref, navigation } = parseOpdsFeed(xml, feedUrl);
+    return {
+      navigation,
+      books: items.length > 0 ? { items, nextPageParam: nextHref } : null,
+    };
   }
 
   /**

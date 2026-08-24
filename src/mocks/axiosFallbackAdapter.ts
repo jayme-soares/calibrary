@@ -1,6 +1,6 @@
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { AxiosHeaders } from 'axios';
-import { FIXTURE_BOOKS, getFixtureBookDetail } from './fixtures/books';
+import { FIXTURE_BOOKS, getFixtureBookDetail, buildCatalogPage } from './fixtures/books';
 import { generateMockEpub } from './fixtures/generateEpub';
 import { generateMockPdf } from './fixtures/generatePdf';
 import type { PaginatedBooks } from '../services/calibre/types';
@@ -68,6 +68,12 @@ export const mockAxiosAdapter: AxiosAdapter = async (config) => {
       nextPageParam: nextOffset < items.length ? nextOffset : null,
     };
     return ok(config, body);
+  }
+
+  // GET /api/catalog
+  if (segments.length === 2 && segments[0] === 'api' && segments[1] === 'catalog') {
+    const href = config.params?.href as string | undefined;
+    return ok(config, buildCatalogPage(href));
   }
 
   // GET /api/books/:id

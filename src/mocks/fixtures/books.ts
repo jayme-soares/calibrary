@@ -1,4 +1,5 @@
 import type { Book, BookDetail, ReadingStatus } from '../../services/calibre/types';
+import type { CatalogPage } from '../../services/calibre/ICalibreClient';
 
 const AUTHORS = [
   'Ursula K. Le Guin',
@@ -67,6 +68,61 @@ function makeBook(i: number): Book {
 }
 
 export const FIXTURE_BOOKS: Book[] = Array.from({ length: 54 }, (_, i) => makeBook(i));
+
+const CATALOG_PREFIX = 'mock-catalog:';
+
+/**
+ * Synthesizes an Explore-screen catalog tree (Authors/Series/Categories →
+ * drill down → filtered books) purely from FIXTURE_BOOKS, so the "Explore"
+ * feature (see ExplorePage/ICalibreClient.getCatalog) is fully testable in
+ * mock mode without a real Calibre Web server's OPDS navigation feeds. Used
+ * by both mocks/handlers.ts (MSW) and mocks/axiosFallbackAdapter.ts — see
+ * that file's comment on why routing is duplicated but fixture data isn't.
+ */
+export function buildCatalogPage(href?: string): CatalogPage {
+  const nav = (title: string, key: string) => ({ title, href: `${CATALOG_PREFIX}${key}` });
+
+  if (!href) {
+    return {
+      navigation: [
+        nav('Authors', 'authors'),
+        nav('Series', 'series'),
+        nav('Categories', 'categories'),
+      ],
+      books: null,
+    };
+  }
+
+  const rest = href.startsWith(CATALOG_PREFIX) ? href.slice(CATALOG_PREFIX.length) : '';
+  const [section, encodedValue] = rest.split(':');
+  const value = encodedValue ? decodeURIComponent(encodedValue) : undefined;
+
+  if (!value) {
+    // Top-of-section: list distinct values as navigation entries.
+    let values: string[] = [];
+    if (section === 'authors') values = [...new Set(FIXTURE_BOOKS.flatMap((b) => b.authors))];
+    else if (section === 'series')
+      values = [...new Set(FIXTURE_BOOKS.map((b) => b.series).filter((s): s is string => !!s))];
+    else if (section === 'categories')
+      values = [...new Set(FIXTURE_BOOKS.flatMap((b) => b.tags ?? []))];
+
+    return {
+      navigation: values
+        .sort((a, b) => a.localeCompare(b))
+        .map((v) => nav(v, `${section}:${encodeURIComponent(v)}`)),
+      books: null,
+    };
+  }
+
+  // Leaf: filter books matching the drilled-down value.
+  let items: Book[] = [];
+  if (section === 'authors') items = FIXTURE_BOOKS.filter((b) => b.authors.includes(value));
+  else if (section === 'series') items = FIXTURE_BOOKS.filter((b) => b.series === value);
+  else if (section === 'categories')
+    items = FIXTURE_BOOKS.filter((b) => (b.tags ?? []).includes(value));
+
+  return { navigation: [], books: { items, nextPageParam: null } };
+}
 
 export function getFixtureBookDetail(id: string): BookDetail | undefined {
   const book = FIXTURE_BOOKS.find((b) => b.id === id);

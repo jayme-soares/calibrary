@@ -5,6 +5,7 @@ import { RequireConnection } from './components/layout/RequireConnection';
 import { ReaderErrorBoundary } from './components/reader/ReaderErrorBoundary';
 import { SetupPage } from './pages/SetupPage';
 import { LibraryPage } from './pages/LibraryPage';
+import { ExplorePage } from './pages/ExplorePage';
 
 // epub.js and pdf.js together make up the bulk of the app's JS weight, and
 // Setup/Library never need them — lazy-loading the reader route keeps the
@@ -39,6 +40,16 @@ export const router = createBrowserRouter([
       <RequireConnection>
         <AppShell>
           <LibraryPage />
+        </AppShell>
+      </RequireConnection>
+    ),
+  },
+  {
+    path: '/explore',
+    element: (
+      <RequireConnection>
+        <AppShell>
+          <ExplorePage />
         </AppShell>
       </RequireConnection>
     ),

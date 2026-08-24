@@ -66,7 +66,18 @@ export default defineConfig({
   ],
   server: {
     host: '127.0.0.1',
-    port: 5173,
+    // 5173 (Vite's usual default) can land inside Windows' dynamic port
+    // exclusion range (Hyper-V/WSL2 reserve blocks of ephemeral ports that
+    // shift over time) — when that happens `npm run dev` fails with
+    // `EACCES: permission denied` on that exact port, which Vite's own
+    // strictPort/auto-retry logic does NOT recover from (it only retries on
+    // EADDRINUSE, not EACCES). 5190 is outside that range as of this
+    // writing. If this ever collides again, either pick another free port
+    // here (a quick way to check: `node -e "require('net').createServer().listen(PORT,'127.0.0.1',()=>console.log('ok')).on('error',e=>console.log(e.code))"`)
+    // or, more permanently, restart Windows' NAT service as admin
+    // (`net stop winnat && net start winnat`), which regenerates that
+    // exclusion list.
+    port: 5190,
     strictPort: true,
     proxy: {
       // Only /proxy is forwarded — to our own Express server (server/index.mjs,

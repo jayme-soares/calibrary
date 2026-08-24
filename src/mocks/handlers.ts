@@ -1,5 +1,5 @@
 import { http, HttpResponse, delay } from 'msw';
-import { FIXTURE_BOOKS, getFixtureBookDetail } from './fixtures/books';
+import { FIXTURE_BOOKS, getFixtureBookDetail, buildCatalogPage } from './fixtures/books';
 import { generateMockEpub } from './fixtures/generateEpub';
 import { generateMockPdf } from './fixtures/generatePdf';
 import type { PaginatedBooks } from '../services/calibre/types';
@@ -42,6 +42,13 @@ export const handlers = [
       nextPageParam: nextOffset < items.length ? nextOffset : null,
     };
     return HttpResponse.json(body);
+  }),
+
+  http.get('*/api/catalog', async ({ request }) => {
+    await simulateLatency();
+    const url = new URL(request.url);
+    const href = url.searchParams.get('href') ?? undefined;
+    return HttpResponse.json(buildCatalogPage(href));
   }),
 
   http.get('*/api/books/:id/cover', async ({ params }) => {

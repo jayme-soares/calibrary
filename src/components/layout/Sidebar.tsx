@@ -17,6 +17,9 @@ export function Sidebar() {
       <NavLink to="/library" className={linkClass}>
         Library
       </NavLink>
+      <NavLink to="/explore" className={linkClass}>
+        Explore
+      </NavLink>
       <NavLink to="/setup" className={linkClass}>
         Settings
       </NavLink>

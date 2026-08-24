@@ -47,53 +47,43 @@ function resolveHref(href: string, feedUrl: string): string {
   }
 }
 
+/** A pure navigation entry (a sub-catalog folder — e.g. "By Author", an author's name, a tag) as opposed to a book. */
+export interface OpdsNavigationLink {
+  title: string;
+  /** Absolute URL. */
+  href: string;
+}
+
 export interface ParsedOpdsPage {
   items: BookDetail[];
   /** Absolute URL of the next page, or null if this is the last page. */
   nextHref: string | null;
+  /**
+   * Every entry in this feed that did NOT parse into a book (no usable
+   * acquisition link) but did carry its own atom+xml catalog link — i.e.
+   * every navigation/folder entry. Populated for any feed, not just the
+   * root, so drilling into e.g. "By Author" and getting back a list of
+   * author names works the same way — see ExplorePage/getCatalog.
+   */
+  navigation: OpdsNavigationLink[];
 }
 
 /**
- * The OPDS catalog root (`/opds/`) is a *navigation* feed in most Calibre
- * Web configurations (confirmed live, including calibre-web-automated) —
- * its entries link to sub-catalogs (Newest, Hot, Discover, by Author, ...),
- * not book entries directly. This finds the best candidate sub-catalog
- * that likely contains actual book entries, preferring one that looks like
- * "all/recent books" by title.
- *
- * NOTE: earlier this required the link's `type` attribute to contain
- * `kind=acquisition` per the OPDS spec's own convention for distinguishing
- * navigation vs. acquisition feeds — but confirmed live, Calibre Web
- * (calibre-web-automated) doesn't set `kind=` on its per-entry navigation
- * links at all, only `profile=opds-catalog`. So this just takes any
- * same-catalog atom+xml link and ranks by title instead — looser, but
- * matches what's actually on the wire.
- *
- * Used when a direct parseOpdsFeed(root) comes back with zero items — see
- * opdsCalibreClient.getBooks.
+ * Picks the best candidate out of a navigation list to auto-descend into
+ * when a feed parsed to zero book items — preferring one that looks like
+ * "all/recent books" by title. "Recently added Books" (Calibre Web's actual
+ * title, confirmed live) is why 'recent' comes before 'new' — 'new' alone
+ * wouldn't match that title. Used by opdsCalibreClient.getBooks so the main
+ * library view can silently skip past the OPDS root's navigation-only feed
+ * straight to actual books.
  */
-export function findAcquisitionCatalogLink(xmlText: string, feedUrl: string): string | null {
-  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-  const entries = allChildren(doc.documentElement, 'entry');
-
-  const candidates: { href: string; title: string }[] = [];
-  for (const entry of entries) {
-    const link = allChildren(entry, 'link').find((l) =>
-      (l.getAttribute('type') ?? '').includes('atom+xml')
-    );
-    const href = link?.getAttribute('href');
-    if (href) candidates.push({ href, title: text(firstChild(entry, 'title')).toLowerCase() });
-  }
-
-  // "Recently added Books" (Calibre Web's actual title, confirmed live) is
-  // why 'recent' comes before 'new' — 'new' alone wouldn't match that title.
+export function pickPreferredNavigationLink(navigation: OpdsNavigationLink[]): string | null {
   const preferredKeywords = ['recent', 'new', 'alphabetical', 'hot', 'discover', 'unread'];
   for (const keyword of preferredKeywords) {
-    const match = candidates.find((c) => c.title.includes(keyword));
-    if (match) return resolveHref(match.href, feedUrl);
+    const match = navigation.find((c) => c.title.toLowerCase().includes(keyword));
+    if (match) return match.href;
   }
-
-  return candidates[0] ? resolveHref(candidates[0].href, feedUrl) : null;
+  return navigation[0]?.href ?? null;
 }
 
 export function parseOpdsFeed(xmlText: string, feedUrl: string): ParsedOpdsPage {
@@ -105,12 +95,31 @@ export function parseOpdsFeed(xmlText: string, feedUrl: string): ParsedOpdsPage 
   }
 
   const entries = allChildren(doc.documentElement, 'entry');
-  // Each parsed entry is BookDetail-shaped (superset of Book) so the same
-  // parser feeds both the list view and the single-entry lookup used by
-  // getBookDetail's best-effort fallback.
-  const items: BookDetail[] = entries
-    .map((entry) => parseEntry(entry, feedUrl))
-    .filter((b): b is BookDetail => b !== null);
+  const items: BookDetail[] = [];
+  const navigation: OpdsNavigationLink[] = [];
+
+  for (const entry of entries) {
+    // Each parsed entry is BookDetail-shaped (superset of Book) so the same
+    // parser feeds both the list view and the single-entry lookup used by
+    // getBookDetail's best-effort fallback.
+    const book = parseEntry(entry, feedUrl);
+    if (book) {
+      items.push(book);
+      continue;
+    }
+    // No usable acquisition link — treat as a navigation/folder entry if it
+    // carries its own atom+xml catalog link (confirmed live: Calibre Web's
+    // nav entries don't set `kind=acquisition` on this link, only
+    // `profile=opds-catalog`, so match loosely on the mime type alone).
+    const navLink = allChildren(entry, 'link').find((l) =>
+      (l.getAttribute('type') ?? '').includes('atom+xml')
+    );
+    const href = navLink?.getAttribute('href');
+    if (href) {
+      const title = text(firstChild(entry, 'title'));
+      navigation.push({ title: title || 'Untitled', href: resolveHref(href, feedUrl) });
+    }
+  }
 
   // rel="next" lives on the <feed> root, not inside an <entry>. Root-level
   // <link> elements are direct children of the top <feed>; filtering to
@@ -124,7 +133,7 @@ export function parseOpdsFeed(xmlText: string, feedUrl: string): ParsedOpdsPage 
     }
   }
 
-  return { items, nextHref };
+  return { items, nextHref, navigation };
 }
 
 function parseEntry(entry: Element, feedUrl: string): BookDetail | null {
@@ -162,16 +171,20 @@ function parseEntry(entry: Element, feedUrl: string): BookDetail | null {
     return null;
   }
 
+  // Prefer the thumbnail link over the full-size cover: BookCard only ever
+  // renders this in a small grid slot, so fetching/caching the (much
+  // smaller) thumbnail is a straight win for library load speed — see the
+  // perf pass in opdsCalibreClient's class comment. Falls back to the
+  // full-size image link if the server didn't provide a thumbnail.
   let coverUrl = '';
   for (const link of links) {
     const rel = link.getAttribute('rel') ?? '';
-    if (rel.includes('opds-spec.org/image') && !rel.includes('thumbnail')) {
+    if (rel.includes('opds-spec.org/image') && rel.includes('thumbnail')) {
       coverUrl = resolveHref(link.getAttribute('href') ?? '', feedUrl);
       break;
     }
   }
   if (!coverUrl) {
-    // Fall back to a thumbnail link if no full-size image link was present.
     for (const link of links) {
       const rel = link.getAttribute('rel') ?? '';
       if (rel.includes('opds-spec.org/image')) {
@@ -188,6 +201,13 @@ function parseEntry(entry: Element, feedUrl: string): BookDetail | null {
   const synopsis =
     text(firstChild(entry, 'summary')) || text(firstChild(entry, 'content')) || undefined;
 
+  // Atom <category label="..." term="..."/> — Calibre Web emits one per tag.
+  // Prefer the human-readable `label`, fall back to `term` (the raw slug)
+  // when a server omits label.
+  const tags = allChildren(entry, 'category')
+    .map((c) => c.getAttribute('label') || c.getAttribute('term') || '')
+    .filter(Boolean);
+
   return {
     id: bookId,
     title: text(firstChild(entry, 'title')) || 'Untitled',
@@ -196,10 +216,13 @@ function parseEntry(entry: Element, feedUrl: string): BookDetail | null {
     formats: [...new Set(formats)],
     downloadUrls,
     synopsis,
+    tags: tags.length ? tags : undefined,
     sizeBytes: Object.keys(sizeBytes).length ? sizeBytes : undefined,
     // OPDS doesn't carry Calibre Web's "reading progress" concept at all —
-    // that's this app's own construct, tracked locally (see readerStore/
-    // progressService), not derivable from the catalog feed.
+    // this app derives it locally from reading-progress records instead
+    // (see readingStatusService.decorateWithReadingStatus, applied in
+    // useCalibreAPI's hooks) — 'unread' here is just the pre-decoration
+    // default for a book with no local progress yet.
     readingStatus: 'unread',
   };
 }
